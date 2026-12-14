@@ -9,10 +9,10 @@ import '../utils/map_area_focus.dart';
 import '../utils/map_pin_spread.dart';
 import '../theme/app_colors.dart';
 import '../models/coffee_shop.dart';
+import '../models/menu_item.dart';
 import '../models/product_search_result.dart';
 import '../widgets/coffee_search_bar.dart';
 import '../widgets/shop_mini_card.dart';
-import '../widgets/product_search_result_card.dart';
 import '../utils/distance_utils.dart';
 import '../utils/location_service.dart';
 import '../utils/page_transitions.dart';
@@ -239,9 +239,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
         debounce: true,
       );
       
-      if (mounted) {
+      // Fix BLOCKER-3: Only update results if query hasn't changed
+      // This prevents race condition when user types quickly
+      if (mounted && _query.trim() == query) {
         setState(() {
           _productSearchResults = results;
+          
+          // Fix BLOCKER-2: If product search returns empty, fall back to shop search
+          // to avoid hiding shops when user searches for shop names that match product categories
+          if (results.isEmpty && _isProductSearchMode) {
+            _isProductSearchMode = false;
+          }
         });
       }
     } catch (e) {
