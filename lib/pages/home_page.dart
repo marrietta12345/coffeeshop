@@ -9,11 +9,14 @@ import '../utils/map_area_focus.dart';
 import '../utils/map_pin_spread.dart';
 import '../theme/app_colors.dart';
 import '../models/coffee_shop.dart';
+import '../models/product_search_result.dart';
 import '../widgets/coffee_search_bar.dart';
 import '../widgets/shop_mini_card.dart';
+import '../widgets/product_search_result_card.dart';
 import '../utils/distance_utils.dart';
 import '../utils/location_service.dart';
 import '../utils/page_transitions.dart';
+import '../utils/product_search_service.dart';
 import '../widgets/top_banner.dart';
 import '../widgets/favorite_heart_button.dart';
 import '../widgets/shop_photo.dart';
@@ -33,6 +36,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   final _mapController = MapController();
+
+  // Search mode: shop or product
+  bool _isProductSearchMode = false;
+  List<ProductSearchResult> _productSearchResults = [];
 
   // Search autocomplete — suggestions show while typing and hide once a
   // café is picked, the map is tapped, or the search is cleared.
@@ -161,6 +168,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
     _pulseController.dispose();
     _cameraAnimation?.dispose();
     _shopsSubscription?.cancel();
+    ProductSearchService.cancelPendingSearch();
     super.dispose();
   }
 
@@ -203,22 +211,97 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
   void _onSearchChanged(String value) {
     // Searching the map again shows every café again.
     if (value.trim().isNotEmpty && _area != null) MapAreaFocus.clear();
+    
+    final trimmed = value.trim();
     setState(() {
       _query = value;
-      _showSuggestions = value.trim().isNotEmpty;
+      _showSuggestions = trimmed.isNotEmpty;
+      
+      // Detect if this looks like a product search
+      _isProductSearchMode = trimmed.isNotEmpty && 
+          ProductSearchService.looksLikeProductQuery(trimmed, _liveShops);
     });
+
+    // Perform product search if in product mode
+    if (_isProductSearchMode && _hasRealLocation) {
+      _performProductSearch(trimmed);
+    }
+  }
+
+  Future<void> _performProductSearch(String query) async {
+    if (!_hasRealLocation) return;
+    
+    try {
+      final results = await ProductSearchService.searchProducts(
+        query: query,
+        userLocation: _userLocation,
+        allShops: _liveShops,
+        debounce: true,
+      );
+      
+      if (mounted) {
+        setState(() {
+          _productSearchResults = results;
+        });
+      }
+    } catch (e) {
+      debugPrint('Product search error: $e');
+    }
   }
 
   void _onSearchSubmitted(String _) {
-    final suggestions = _suggestions;
-    if (suggestions.isNotEmpty) _selectSuggestion(suggestions.first);
+    if (_isProductSearchMode && _productSearchResults.isNotEmpty) {
+      _selectProductResult(_productSearchResults.first);
+    } else {
+      final suggestions = _suggestions;
+      if (suggestions.isNotEmpty) _selectSuggestion(suggestions.first);
+    }
+  }
+
+  Future<void> _selectProductResult(ProductSearchResult result) async {
+    final keyboardWasOpen = _searchFocus.hasFocus;
+    _searchController.value = TextEditingValue(
+      text: result.item.name,
+      selection: TextSelection.collapsed(offset: result.item.name.length),
+    );
+    _searchFocus.unfocus();
+    setState(() {
+      _query = result.item.name;
+      _showSuggestions = false;
+    });
+    _setHighlightedShop(result.shop.id);
+
+    if (keyboardWasOpen) await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+
+    await _moveCameraToShop(result.shop, 17);
+    if (!mounted) return;
+    _showProductPinPreview(result);
+  }
+
+  void _showProductPinPreview(ProductSearchResult result) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _ProductMapPinPreviewCard(
+        result: result,
+        userLocation: _userLocation,
+        onViewDetails: () {
+          Navigator.pop(context);
+          _openShopDetails(result.shop);
+        },
+      ),
+    );
   }
 
   void _clearSearch() {
     _searchController.clear();
+    ProductSearchService.cancelPendingSearch();
     setState(() {
       _query = '';
       _showSuggestions = false;
+      _isProductSearchMode = false;
+      _productSearchResults = [];
     });
     _setHighlightedShop(null);
   }
@@ -329,8 +412,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
   // Real shops owners have created via sign-up, live from Firestore.
   /// The map only shows cafés whose location is set.
   /// While a place from Explore is shown, only that place's cafés.
-  List<CoffeeShop> get _filteredShops =>
-      _liveShops.where((s) => s.hasLocation && (_area == null || _areaIds.contains(s.id))).toList();
+  /// In product search mode, only shows shops with matching products.
+  List<CoffeeShop> get _filteredShops {
+    var shops = _liveShops.where((s) => s.hasLocation && (_area == null || _areaIds.contains(s.id)));
+    
+    // Filter by product search results
+    if (_isProductSearchMode && _productSearchResults.isNotEmpty) {
+      final shopIds = _productSearchResults.map((r) => r.shop.id).toSet();
+      shops = shops.where((s) => shopIds.contains(s.id));
+    }
+    
+    return shops.toList();
+  }
 
   /// The bottom panel's cafés: the picked place's (nearest first when
   /// location is on), otherwise the nearby ones.
@@ -621,6 +714,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
                   onSubmitted: _onSearchSubmitted,
                   onClear: _clearSearch,
                 ),
+                // Search mode indicator
+                if (_query.trim().isNotEmpty && !_showSuggestions) ...[
+                  const SizedBox(height: 8),
+                  _SearchModeChip(isProductMode: _isProductSearchMode),
+                ],
                 if (_area != null && !_showSuggestions) ...[
                   const SizedBox(height: 10),
                   Align(
@@ -630,12 +728,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
                 ],
                 if (_showSuggestions) ...[
                   const SizedBox(height: 8),
-                  _SearchSuggestionsCard(
-                    shops: suggestions,
-                    query: _query.trim(),
-                    userLocation: _hasRealLocation ? _userLocation : null,
-                    onSelected: _selectSuggestion,
-                  ),
+                  _isProductSearchMode
+                      ? _ProductSearchSuggestionsCard(
+                          results: _productSearchResults,
+                          query: _query.trim(),
+                          onSelected: _selectProductResult,
+                        )
+                      : _SearchSuggestionsCard(
+                          shops: suggestions,
+                          query: _query.trim(),
+                          userLocation: _hasRealLocation ? _userLocation : null,
+                          onSelected: _selectSuggestion,
+                        ),
                 ],
               ],
             ),
@@ -1229,3 +1333,368 @@ class _AreaChip extends StatelessWidget {
     );
   }
 }
+
+/// Search mode indicator chip showing whether searching shops or products
+class _SearchModeChip extends StatelessWidget {
+  final bool isProductMode;
+
+  const _SearchModeChip({required this.isProductMode});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isProductMode ? AppColors.primaryBrown.withValues(alpha: 0.1) : AppColors.inputFill,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isProductMode ? Icons.local_cafe_rounded : Icons.store_rounded,
+              size: 14,
+              color: isProductMode ? AppColors.primaryBrown : AppColors.textGrey,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              isProductMode ? 'Searching products' : 'Searching shops',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: isProductMode ? AppColors.primaryBrown : AppColors.textGrey,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Product search suggestions dropdown
+class _ProductSearchSuggestionsCard extends StatelessWidget {
+  final List<ProductSearchResult> results;
+  final String query;
+  final ValueChanged<ProductSearchResult> onSelected;
+
+  const _ProductSearchSuggestionsCard({
+    required this.results,
+    required this.query,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: BoxConstraints(maxHeight: math.min(340, MediaQuery.sizeOf(context).height * 0.5)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 20, offset: const Offset(0, 8)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4, offset: const Offset(0, 1)),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: results.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                child: Row(
+                  children: [
+                    const Icon(Icons.search_off_rounded, color: AppColors.textGrey, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'No available products match "$query"',
+                        style: const TextStyle(fontSize: 13, color: AppColors.textGrey),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                itemCount: results.length,
+                separatorBuilder: (_, __) => const Divider(height: 1, indent: 70, color: Color(0xFFF0EDEA)),
+                itemBuilder: (context, index) {
+                  final result = results[index];
+                  return InkWell(
+                    onTap: () => onSelected(result),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 52,
+                              height: 39,
+                              child: result.item.hasImage
+                                  ? Image.network(
+                                      result.item.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => _productPlaceholder(),
+                                    )
+                                  : _productPlaceholder(),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  result.item.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        result.shop.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF2E9E5B).withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                      child: const Text(
+                                        'Available',
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF2E9E5B),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                MenuItem.formatPrice(result.item.price),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primaryBrown,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                result.distanceLabel,
+                                style: const TextStyle(fontSize: 11, color: AppColors.textGrey),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+
+  Widget _productPlaceholder() {
+    return Container(
+      color: const Color(0xFFF0ECE8),
+      child: const Center(
+        child: Icon(
+          Icons.local_cafe_rounded,
+          size: 20,
+          color: AppColors.primaryBrown,
+        ),
+      ),
+    );
+  }
+}
+
+/// Product pin preview modal - shows product and shop info
+class _ProductMapPinPreviewCard extends StatelessWidget {
+  final ProductSearchResult result;
+  final LatLng userLocation;
+  final VoidCallback onViewDetails;
+
+  const _ProductMapPinPreviewCard({
+    required this.result,
+    required this.userLocation,
+    required this.onViewDetails,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Product image
+            Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: result.item.hasImage
+                      ? Image.network(
+                          result.item.imageUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _productPlaceholder(),
+                        )
+                      : _productPlaceholder(),
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2E9E5B),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.check_circle_rounded, size: 14, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text(
+                          'Available',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Product name
+                  Text(
+                    result.item.name,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textDark),
+                  ),
+                  const SizedBox(height: 4),
+                  // Price
+                  Text(
+                    MenuItem.formatPrice(result.item.price),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryBrown),
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1, color: Color(0xFFF0EDEA)),
+                  const SizedBox(height: 12),
+                  // Shop info
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: ShopLogoImage(shop: result.shop, width: 48, height: 36),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              result.shop.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                const Icon(Icons.star_rounded, size: 14, color: Color(0xFFF5A623)),
+                                const SizedBox(width: 2),
+                                Text(
+                                  result.shop.rating.toStringAsFixed(1),
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(width: 6),
+                                Text('•', style: TextStyle(color: Colors.grey.shade400)),
+                                const SizedBox(width: 6),
+                                Text(
+                                  result.distanceLabel,
+                                  style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBrown,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: onViewDetails,
+                      child: const Text(
+                        'View Shop Details',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _productPlaceholder() {
+    return Container(
+      color: const Color(0xFFF0ECE8),
+      child: const Center(
+        child: Icon(
+          Icons.local_cafe_rounded,
+          size: 60,
+          color: AppColors.primaryBrown,
+        ),
+      ),
+    );
+  }
+}
+

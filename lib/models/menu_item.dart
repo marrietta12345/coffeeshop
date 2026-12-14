@@ -58,6 +58,9 @@ class MenuItem {
   final int likes;
   final String? imageUrl; // real uploaded photo (Supabase Storage), if any
   final DateTime? createdAt;
+  final bool isAvailable; // real-time availability for product search
+  final DateTime? lastAvailabilityUpdate; // when availability was last changed
+  final String? stockLevel; // 'in_stock', 'low_stock', 'out_of_stock'
 
   const MenuItem({
     this.id = '',
@@ -73,7 +76,10 @@ class MenuItem {
     this.likes = 0,
     this.imageUrl,
     this.createdAt,
-  });
+    bool? isAvailable,
+    this.lastAvailabilityUpdate,
+    this.stockLevel,
+  }) : isAvailable = isAvailable ?? available;
 
   bool get hasImage => imageUrl?.isNotEmpty ?? false;
 
@@ -86,6 +92,7 @@ class MenuItem {
   factory MenuItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const {};
     final category = data['category'] as String?;
+    final available = (data['available'] as bool?) ?? true;
     return MenuItem(
       id: doc.id,
       shopId: doc.reference.parent.parent?.id ?? '',
@@ -93,13 +100,17 @@ class MenuItem {
       description: (data['description'] as String?) ?? '',
       price: (data['price'] as num?)?.toDouble() ?? 0,
       category: CoffeeCategory.all.contains(category) ? category! : 'Other Coffee',
-      available: (data['available'] as bool?) ?? true,
+      available: available,
       bestSeller: (data['bestSeller'] as bool?) ?? false,
       featured: (data['featured'] as bool?) ?? false,
       likes: (data['likeCount'] as num?)?.toInt() ?? 0,
       imageUrl: data['imageUrl'] as String?,
       // A just-saved item's server timestamp reads as null until saved.
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      // New fields with backward compatibility
+      isAvailable: (data['isAvailable'] as bool?) ?? available,
+      lastAvailabilityUpdate: (data['lastAvailabilityUpdate'] as Timestamp?)?.toDate(),
+      stockLevel: data['stockLevel'] as String?,
     );
   }
 

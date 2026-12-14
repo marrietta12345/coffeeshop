@@ -91,14 +91,20 @@ class MenuService {
       'price': price,
       'category': category,
       'available': available,
+      'isAvailable': available, // Keep isAvailable in sync
       'bestSeller': bestSeller,
       'featured': featured,
       'imageUrl': imageUrl,
+      'lastAvailabilityUpdate': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     };
     try {
       if (itemId == null) {
-        await ref.set({...data, 'likeCount': 0, 'createdAt': FieldValue.serverTimestamp()});
+        await ref.set({
+          ...data,
+          'likeCount': 0,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
       } else {
         await ref.update(data);
       }
@@ -118,6 +124,8 @@ class MenuService {
   static Future<void> setAvailable(String shopId, String itemId, bool available) {
     return _menu(shopId).doc(itemId).update({
       'available': available,
+      'isAvailable': available, // Update real-time availability
+      'lastAvailabilityUpdate': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
