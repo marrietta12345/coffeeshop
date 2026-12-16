@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/cafe_journey.dart';
 import '../models/coffee_shop.dart';
-import 'user_role.dart';
+import '../models/user_role.dart';
 
 export '../models/cafe_journey.dart' show VisitedShop, CafeDiscovery, CafeJourney;
 
@@ -118,3 +118,8 @@ class VisitedShopsService {
     return sum;
   }
 }
+
+
+
+
+

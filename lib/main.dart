@@ -1,31 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'firebase_options.dart';
+import 'config/firebase_options.dart';
+import 'config/environment.dart';
 import 'pages/welcome_page.dart';
 import 'pages/sign_in_page.dart';
 import 'pages/sign_up_page.dart';
 import 'pages/main_nav_page.dart';
 import 'pages/owner_main_nav_page.dart';
-import 'utils/user_role.dart';
+import 'pages/admin_login_page.dart';
+import 'pages/admin_dashboard_page.dart';
+import 'pages/password_recovery_page.dart';
+import 'models/user_role.dart';
 import 'utils/web_session.dart';
 import 'widgets/mobile_frame.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase â€” Auth + Firestore, unchanged.
+  // Load environment variables from .env file
+  await AppEnvironment.init();
+
+  // Validate required environment variables
+  if (!AppEnvironment.validateRequired()) {
+    throw Exception('Missing required environment variables. Check .env file.');
+  }
+
+  // Firebase — Auth + Firestore
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Supabase â€” used exclusively for image storage (shop gallery, logos,
+  // Supabase — used exclusively for image storage (shop gallery, logos,
   // best-seller item photos). Not used for auth or any database data;
   // Firebase Auth + Firestore remain the source of truth for everything
   // except image files.
   await Supabase.initialize(
-    url: 'https://mltdmmpyjdnjxfdxsmyg.supabase.co',
-    publishableKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1sdGRtbXB5amRuanhmZHhzbXlnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODczNjk2NTEsImV4cCI6MjEwMjk0NTY1MX0.HURPu68Oki2wvcuoOeQDYwv2kzBmgt9VjMXvUuWAKnc',
+    url: AppEnvironment.supabaseUrl,
+    publishableKey: AppEnvironment.supabaseAnonKey,
   );
 
   // Website: a page refresh keeps you on your home screen if you're
@@ -34,6 +46,7 @@ void main() async {
   final startRoute = switch (role) {
     UserRole.customer => '/home',
     UserRole.owner => '/owner',
+    UserRole.admin => '/admin-dashboard',
     null => '/welcome',
   };
 
@@ -56,8 +69,6 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      // Mobile layout guard: capped text scaling + a phone-width column on
-      // landscape phones and tablets (see MobileFrame).
       builder: (context, child) => MobileFrame(child: child ?? const SizedBox.shrink()),
       initialRoute: initialRoute,
       routes: {
@@ -66,6 +77,9 @@ class MyApp extends StatelessWidget {
         '/signup': (context) => const SignUpPage(),
         '/home': (context) => const MainNavPage(),
         '/owner': (context) => const OwnerMainNavPage(),
+        '/admin-login': (context) => const AdminLoginPage(),
+        '/admin-dashboard': (context) => const AdminDashboardPage(),
+        '/password-recovery': (context) => const PasswordRecoveryPage(),
       },
     );
   }

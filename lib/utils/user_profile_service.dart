@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'user_role.dart';
+import '../models/user_role.dart';
 
 /// Reads and writes the signed-in user's own `users/{uid}` document —
 /// profile fields (fullName, username, photoUrl), notificationSettings
@@ -38,3 +38,8 @@ class UserProfileService {
     await doc.set(fields, SetOptions(merge: true));
   }
 }
+
+
+
+
+
