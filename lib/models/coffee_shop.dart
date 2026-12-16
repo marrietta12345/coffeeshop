@@ -205,3 +205,7 @@ class CoffeeShop {
   /// uploaded yet).
   int get effectivePhotoCount => photoUrls.isNotEmpty ? photoUrls.length : photoCount;
 }
+
+
+
+
