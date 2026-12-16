@@ -6,9 +6,10 @@ import '../theme/app_colors.dart';
 import '../widgets/top_banner.dart';
 import '../widgets/auth_text_field.dart';
 import '../utils/page_transitions.dart';
-import '../utils/user_role.dart';
+import '../models/user_role.dart';
 import '../utils/auth_error_messages.dart';
 import 'sign_up_page.dart';
+import 'password_recovery_page.dart';
 import 'main_nav_page.dart';
 import '../utils/web_session.dart';
 
@@ -252,6 +253,27 @@ class _SignInPageState extends State<SignInPage> {
                           ],
                         ),
                         const SizedBox(height: 20),
+                        // Forgot Password link
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                slideFadeRoute(const PasswordRecoveryPage()),
+                              );
+                            },
+                            child: Text(
+                              'Forgot Password?',
+                              style: TextStyle(
+                                color: AppColors.primaryBrown,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         AuthSubmitButton(
                           label: 'Sign In',
                           isLoading: _isLoading,
@@ -275,3 +297,8 @@ class _SignInPageState extends State<SignInPage> {
     );
   }
 }
+
+
+
+
+
