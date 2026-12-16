@@ -6,6 +6,7 @@ import '../widgets/top_banner.dart';
 import 'admin_login_page.dart';
 import 'admin_branches_page.dart';
 import 'admin_users_page.dart';
+import 'admin_owners_page.dart';
 import 'admin_audit_log_page.dart';
 
 /// Main Administrator Dashboard with tabs for different admin functions

@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,15 +6,17 @@ import '../theme/app_colors.dart';
 import '../widgets/top_banner.dart';
 import '../widgets/auth_text_field.dart';
 import '../utils/page_transitions.dart';
-import '../utils/user_role.dart';
+import '../models/user_role.dart';
 import '../utils/auth_error_messages.dart';
 import 'business_sign_up_page.dart';
 import 'owner_main_nav_page.dart';
+import 'owner_pending_approval_page.dart';
 import '../utils/web_session.dart';
 
 /// Sign-in for Coffee Shop Owner accounts. Mirrors SignInPage exactly,
 /// but checks for role == owner — a Coffee Explorer account attempting
 /// to sign in here is rejected and signed back out immediately.
+/// Also checks owner account approval status.
 class BusinessSignInPage extends StatefulWidget {
   const BusinessSignInPage({super.key});
 
@@ -93,6 +95,32 @@ class _BusinessSignInPageState extends State<BusinessSignInPage> {
           'This account is registered as ${role.label}. Please use the ${role.label} login instead.',
           isSuccess: false,
           duration: const Duration(seconds: 3),
+        );
+        return;
+      }
+
+      // Check owner account approval status
+      final status = doc.data()?['status'] as String? ?? 'approved'; // Default to approved for backward compatibility
+      
+      if (status == 'pending_approval') {
+        // Allow sign-in but redirect to pending approval page
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          slideFadeRoute(const OwnerPendingApprovalPage()),
+          (route) => false,
+        );
+        return;
+      }
+
+      if (status == 'rejected') {
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        final rejectionReason = doc.data()?['rejectionReason'] as String? ?? 'Your account application was not approved.';
+        showTopBanner(
+          context,
+          'Account Rejected: $rejectionReason',
+          isSuccess: false,
+          duration: const Duration(seconds: 4),
         );
         return;
       }

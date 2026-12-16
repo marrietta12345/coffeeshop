@@ -11,6 +11,7 @@ import 'pages/owner_main_nav_page.dart';
 import 'pages/admin_login_page.dart';
 import 'pages/admin_dashboard_page.dart';
 import 'pages/password_recovery_page.dart';
+import 'pages/owner_pending_approval_page.dart';
 import 'models/user_role.dart';
 import 'utils/web_session.dart';
 import 'widgets/mobile_frame.dart';
@@ -80,6 +81,7 @@ class MyApp extends StatelessWidget {
         '/admin-login': (context) => const AdminLoginPage(),
         '/admin-dashboard': (context) => const AdminDashboardPage(),
         '/password-recovery': (context) => const PasswordRecoveryPage(),
+        '/owner-pending': (context) => const OwnerPendingApprovalPage(),
       },
     );
   }

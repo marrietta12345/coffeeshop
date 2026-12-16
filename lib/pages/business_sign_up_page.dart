@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,7 +8,7 @@ import '../theme/app_colors.dart';
 import '../widgets/top_banner.dart';
 import '../widgets/auth_text_field.dart';
 import '../utils/page_transitions.dart';
-import '../utils/user_role.dart';
+import '../models/user_role.dart';
 import '../utils/auth_error_messages.dart';
 import '../utils/supabase_image_service.dart';
 import '../utils/form_validators.dart';
@@ -17,6 +17,7 @@ import '../models/operating_hours.dart';
 import '../widgets/schedule_editor.dart';
 import '../widgets/shop_location_section.dart';
 import 'business_sign_in_page.dart';
+import 'owner_pending_approval_page.dart';
 import '../utils/picked_image.dart';
 
 /// Sign-up for Coffee Shop Owner accounts — sectioned form (Personal
@@ -134,6 +135,7 @@ class _BusinessSignUpPageState extends State<BusinessSignUpPage> {
           'phoneNumber': FormValidators.normalizePhMobile(_phoneController.text),
           'shopName': _shopNameController.text.trim(),
           ...locationFields,
+          'status': 'pending_approval',
           'createdAt': FieldValue.serverTimestamp(),
         }).timeout(const Duration(seconds: 8));
 
@@ -159,6 +161,7 @@ class _BusinessSignUpPageState extends State<BusinessSignUpPage> {
           'photoUrls': <String>[],
           'viewCount': 0,
           'favoritesCount': 0,
+          'status': 'pending_approval',
           'createdAt': FieldValue.serverTimestamp(),
         }).timeout(const Duration(seconds: 8));
         shopId = shopDoc.id;
@@ -225,7 +228,7 @@ class _BusinessSignUpPageState extends State<BusinessSignUpPage> {
 
       await Future.delayed(const Duration(milliseconds: 900));
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(slideUpRoute(const BusinessSignInPage()));
+      Navigator.of(context).pushReplacement(slideUpRoute(const OwnerPendingApprovalPage()));
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       showTopBanner(context, signUpErrorMessage(e.code), isSuccess: false);
@@ -470,3 +473,9 @@ class _BusinessSignUpPageState extends State<BusinessSignUpPage> {
 
 /// One of the two Location Type choices — equal-width tiles in the same
 /// brown / light-grey look as the rest of the form.
+
+
+
+
+
+
