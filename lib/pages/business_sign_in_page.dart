@@ -11,6 +11,7 @@ import '../utils/auth_error_messages.dart';
 import 'business_sign_up_page.dart';
 import 'owner_main_nav_page.dart';
 import 'owner_pending_approval_page.dart';
+import 'password_recovery_page.dart';
 import '../utils/web_session.dart';
 
 /// Sign-in for Coffee Shop Owner accounts. Mirrors SignInPage exactly,
@@ -146,21 +147,7 @@ class _BusinessSignInPageState extends State<BusinessSignInPage> {
     }
   }
 
-  Future<void> _handleForgotPassword() async {
-    final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
-      showTopBanner(context, 'Enter your email above first, then tap this.', isSuccess: false);
-      return;
-    }
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-      if (!mounted) return;
-      showTopBanner(context, 'Password reset email sent.', isSuccess: true);
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-      showTopBanner(context, signInErrorMessage(e.code), isSuccess: false);
-    }
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -243,10 +230,9 @@ class _BusinessSignInPageState extends State<BusinessSignInPage> {
                           },
                         ),
                         const SizedBox(height: 12),
-                        // Side by side, or stacked on narrow phones / large fonts.
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        // Remember me and Forgot Password
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -265,10 +251,19 @@ class _BusinessSignInPageState extends State<BusinessSignInPage> {
                               ],
                             ),
                             TextButton(
-                              onPressed: _handleForgotPassword,
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  slideFadeRoute(const PasswordRecoveryPage()),
+                                );
+                              },
                               child: const Text(
                                 'Forgot Password?',
-                                style: TextStyle(color: AppColors.primaryBrown, fontSize: 13),
+                                style: TextStyle(
+                                  color: AppColors.primaryBrown,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],

@@ -125,21 +125,7 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
-  Future<void> _handleForgotPassword() async {
-    final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
-      showTopBanner(context, 'Enter your email above first, then tap this.', isSuccess: false);
-      return;
-    }
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-      if (!mounted) return;
-      showTopBanner(context, 'Password reset email sent.', isSuccess: true);
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-      showTopBanner(context, signInErrorMessage(e.code), isSuccess: false);
-    }
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -222,10 +208,9 @@ class _SignInPageState extends State<SignInPage> {
                           },
                         ),
                         const SizedBox(height: 12),
-                        // Side by side, or stacked on narrow phones / large fonts.
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        // Remember me and Forgot Password
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -244,36 +229,24 @@ class _SignInPageState extends State<SignInPage> {
                               ],
                             ),
                             TextButton(
-                              onPressed: _handleForgotPassword,
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  slideFadeRoute(const PasswordRecoveryPage()),
+                                );
+                              },
                               child: const Text(
                                 'Forgot Password?',
-                                style: TextStyle(color: AppColors.primaryBrown, fontSize: 13),
+                                style: TextStyle(
+                                  color: AppColors.primaryBrown,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 20),
-                        // Forgot Password link
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                slideFadeRoute(const PasswordRecoveryPage()),
-                              );
-                            },
-                            child: Text(
-                              'Forgot Password?',
-                              style: TextStyle(
-                                color: AppColors.primaryBrown,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
                         AuthSubmitButton(
                           label: 'Sign In',
                           isLoading: _isLoading,
